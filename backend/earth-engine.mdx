@@ -1,0 +1,126 @@
+---
+title: "Google Earth Engine integration"
+description: "LogiHaul uses the Earth Engine Python client to serve Sentinel-5P NO2 tile layers for the Gulf of Ecuador, with service account and ADC authentication support."
+---
+
+LogiHaul uses Google Earth Engine to fetch and render near-real-time satellite data from the Copernicus Sentinel-5P mission. The Earth Engine integration is encapsulated in `backend/app/services/earth_engine.py` and is responsible for authenticating with the Earth Engine API, building the NO2 image composite, and returning a tile URL that the frontend Leaflet map can render directly.
+
+## What Earth Engine provides
+
+Earth Engine hosts the `COPERNICUS/S5P/NRTI/L3_NO2` ImageCollection — the near-real-time Level-3 NO2 product from the Sentinel-5 Precursor satellite. LogiHaul uses it to show nitrogen dioxide column density over the maritime routes in the Gulf of Ecuador region, making it possible to correlate ship traffic with measurable air quality impact.
+
+## Image collection and region
+
+The `no2_layer_map()` function builds a mean composite from the collection for the requested date range, selects the `NO2_column_number_density` band, and clips the result to the Gulf of Ecuador bounding box:
+
+```python
+region = ee.Geometry.Rectangle([-80, -5, -75, 0])
+
+image = (
+    ee.ImageCollection('COPERNICUS/S5P/NRTI/L3_NO2')
+    .filterDate(start_date, end_date)
+    .select('NO2_column_number_density')
+    .mean()
+    .clip(region)
+)
+```
+
+The rectangle covers longitudes −80° to −75° W and latitudes −5° to 0°, centering the map over the Gulf of Guayaquil and its approaches.
+
+## Visualization parameters
+
+The composited image is rendered with a three-color palette that maps NO2 concentration from clean to polluted:
+
+| Parameter | Value | Meaning |
+|---|---|---|
+| `min` | `0` | Minimum NO2 column density (mol/m²) |
+| `max` | `0.0002` | Maximum NO2 column density (mol/m²) |
+| `palette` | `['0a7d2c', 'ffe45e', 'f94144']` | Green → yellow → red |
+
+```python
+vis = {
+    'min': 0,
+    'max': 0.0002,
+    'palette': ['0a7d2c', 'ffe45e', 'f94144'],
+}
+map_id = image.getMapId(vis)
+```
+
+Earth Engine returns a signed tile URL template from `map_id['tile_fetcher'].url_format`. This URL is passed directly to the frontend and loaded by the Google Maps `ImageMapType` overlay at 45% opacity.
+
+## Authentication
+
+### Service account
+
+The recommended method for production deployments. Set both `EE_SERVICE_ACCOUNT` and `EE_PRIVATE_KEY_PATH` in your environment. When both are present, `init_earth_engine()` uses `ee.ServiceAccountCredentials`:
+
+```python
+credentials = ee.ServiceAccountCredentials(service_account, private_key_path)
+ee.Initialize(credentials=credentials, project=project_id)
+```
+
+The service account must have the **Earth Engine** → **Earth Engine Resource Viewer** role (or equivalent) in your Google Cloud project.
+
+### Application Default Credentials
+
+For local development, leave `EE_SERVICE_ACCOUNT` and `EE_PRIVATE_KEY_PATH` unset or empty. The client falls back to `ee.Initialize(project=project_id)`, which picks up either a local session created by `earthengine authenticate` or the environment's Application Default Credentials.
+
+```bash
+# Authenticate once for local development
+earthengine authenticate
+```
+
+## Initialization caching
+
+`init_earth_engine()` is decorated with `@lru_cache(maxsize=1)`. This means the Earth Engine client is initialized at most once per process, regardless of how many requests the backend handles. If initialization fails, the `lru_cache` does not cache the exception — a subsequent call will retry initialization.
+
+```python
+@lru_cache(maxsize=1)
+def init_earth_engine() -> None:
+    ...
+```
+
+## Startup connectivity check
+
+`verify_earth_engine_connection()` calls `init_earth_engine()` and then forces a live round-trip to the Earth Engine API by evaluating `ee.Number(1).getInfo()`. This is the lightest possible server-side computation that still confirms the credentials and network path are working. The result is stored in `app.state` and exposed through the `/health` endpoint.
+
+```python
+def verify_earth_engine_connection() -> tuple[bool, str]:
+    try:
+        init_earth_engine()
+        ee.Number(1).getInfo()
+        return True, 'connected'
+    except Exception as exc:
+        return False, str(exc)
+```
+
+## Frontend integration
+
+The frontend calls the backend through the `fetchNo2Tiles` utility in `src/utils/earthEngineApi.js`:
+
+```javascript
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+
+export async function fetchNo2Tiles(startDate = '2023-01-01', endDate = '2023-12-31') {
+  const url = new URL('/api/ee/map/no2', API_BASE_URL)
+  url.searchParams.set('startDate', startDate)
+  url.searchParams.set('endDate', endDate)
+
+  const response = await fetch(url.toString())
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}))
+    const message = payload.detail || 'Unable to fetch the Earth Engine layer.'
+    throw new Error(message)
+  }
+
+  return response.json()
+}
+```
+
+<Note>
+  `startDate` defaults to `'2023-01-01'` in both the frontend utility and the backend endpoint. `endDate` defaults to today's date (`date.today().isoformat()`) on the backend when not supplied. The frontend utility passes `'2023-12-31'` as its own default, which means requests from `fetchNo2Tiles()` with no arguments will always query the full year 2023.
+</Note>
+
+<Warning>
+  If Earth Engine cannot be initialized — because credentials are missing, the key file path is wrong, or the project ID is invalid — `init_earth_engine()` raises `EarthEngineInitializationError`. The `/api/ee/map/no2` endpoint catches this and returns an HTTP 500 response with a `detail` field containing the error message. The frontend `fetchNo2Tiles` function surfaces this message as a thrown `Error`.
+</Warning>

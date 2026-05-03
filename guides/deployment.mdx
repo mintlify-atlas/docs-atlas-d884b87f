@@ -1,0 +1,201 @@
+---
+title: "Deploy LogiHaul to production"
+description: "Build the Vite frontend, run the FastAPI backend with uvicorn, and configure Earth Engine service-account credentials for a production LogiHaul deployment."
+---
+
+LogiHaul is composed of a Vite/React frontend and a FastAPI backend. Deploying to production means building a static bundle for the frontend, pointing it at your live backend URL before the build runs, and running the backend as a long-lived uvicorn process with proper credentials. This guide walks through both sides of that process.
+
+<Note>
+  The GET `/health` endpoint on the backend returns the Earth Engine connection
+  status. Check it first whenever something looks wrong with satellite data after
+  deployment.
+</Note>
+
+## Prerequisites
+
+Before deploying, make sure you have:
+
+- A Google Maps JavaScript API key (`VITE_GOOGLE_MAPS_API_KEY`)
+- A Google Earth Engine project with the Earth Engine API enabled
+- A GEE service account and its private-key JSON file (`EE_SERVICE_ACCOUNT` + `EE_PRIVATE_KEY_PATH`)
+- A static host for the frontend (Netlify, Vercel, S3 + CloudFront, etc.) or a server that can serve static files
+- A server or container that can run Python 3.10+ for the backend
+
+---
+
+## Deployment workflow
+
+<Steps>
+  <Step title="Set the frontend environment variable">
+    Create or update the root `.env` file so `VITE_API_BASE_URL` points to your
+    production backend **before** you run the build. Vite bakes environment
+    variables into the bundle at build time — you cannot change them without
+    rebuilding.
+
+    ```env
+    VITE_GOOGLE_MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
+    VITE_API_BASE_URL=https://api.yourdomain.com
+    ```
+
+    <Warning>
+      `VITE_API_BASE_URL` is embedded in the compiled JavaScript at build time.
+      If you build with the wrong URL (or with `http://localhost:8000`) the
+      frontend will call the wrong host in production and all satellite-data
+      requests will fail. Always set this variable before running
+      `npm run build`.
+    </Warning>
+  </Step>
+
+  <Step title="Build the frontend">
+    From the project root run:
+
+    ```bash
+    npm run build
+    ```
+
+    Vite compiles the React app and writes the optimised output to `dist/`. That
+    folder is a self-contained static site you can drop onto any static host.
+
+    To verify the bundle locally before uploading:
+
+    ```bash
+    npm run preview
+    ```
+
+    `npm run preview` serves the `dist/` folder using Vite's built-in preview
+    server so you can do a final smoke-test against the real backend URL.
+  </Step>
+
+  <Step title="Upload the frontend bundle">
+    Deploy the contents of `dist/` to your chosen static host. The bundle has no
+    server-side requirements — any host that can serve HTML, CSS, and JS will
+    work.
+
+    <Tabs>
+      <Tab title="Static hosting (Netlify / Vercel)">
+        Both platforms detect Vite projects automatically. Point the build
+        command and publish directory at the defaults:
+
+        | Setting | Value |
+        |---|---|
+        | Build command | `npm run build` |
+        | Publish / output directory | `dist` |
+
+        Set `VITE_GOOGLE_MAPS_API_KEY` and `VITE_API_BASE_URL` as environment
+        variables in the platform dashboard **before** triggering a deploy so
+        the build picks them up.
+      </Tab>
+      <Tab title="Self-hosted (S3 / nginx / Caddy)">
+        Upload the contents of `dist/` to your web root or S3 bucket. If you
+        are using a reverse proxy such as nginx or Caddy, configure it to serve
+        `index.html` for all unmatched routes so client-side routing works:
+
+        ```nginx
+        location / {
+          try_files $uri $uri/ /index.html;
+        }
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Configure the backend environment">
+    On your production server, copy `backend/.env.example` to `backend/.env`
+    and fill in every value:
+
+    ```env
+    EE_PROJECT_ID=your-gee-project-id
+    EE_SERVICE_ACCOUNT=your-service-account@your-project.iam.gserviceaccount.com
+    EE_PRIVATE_KEY_PATH=/absolute/path/to/private-key.json
+    CORS_ORIGIN=https://yourdomain.com
+    BACKEND_PORT=8000
+    ```
+
+    Key things to get right:
+
+    - **`EE_SERVICE_ACCOUNT` + `EE_PRIVATE_KEY_PATH`** — use a service account
+      in production. Do not rely on local ADC (`earthengine authenticate`) on a
+      server; those credentials are tied to a developer's machine and will not
+      be available to the process.
+    - **`CORS_ORIGIN`** — must match the exact origin of your deployed frontend,
+      including the scheme (`https://`) and without a trailing slash. The backend
+      uses this value to set the `Access-Control-Allow-Origin` response header.
+    - **`BACKEND_PORT`** — change this if port 8000 is already in use. Your
+      frontend's `VITE_API_BASE_URL` must include the correct port if it differs
+      from 80/443.
+  </Step>
+
+  <Step title="Install backend dependencies">
+    On the production server, create a virtual environment and install the
+    pinned dependencies:
+
+    ```bash
+    python3 -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements.txt
+    ```
+
+    The `requirements.txt` pins exact versions:
+
+    ```
+    fastapi==0.116.1
+    uvicorn[standard]==0.35.0
+    earthengine-api==1.7.19
+    python-dotenv==1.1.1
+    ```
+  </Step>
+
+  <Step title="Start the backend">
+    Run uvicorn **without** `--reload`. The reload flag is for development only
+    — it watches the filesystem for changes and restarts the process, which adds
+    overhead and instability in production.
+
+    ```bash
+    python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+    ```
+
+    <Note>
+      Never use `--reload` in production. It spawns a file-watcher process
+      alongside the server and will restart the backend unexpectedly if any
+      source file changes (for example, if a log file is written inside the
+      project directory).
+    </Note>
+
+    To use a different port, update `BACKEND_PORT` in `backend/.env` and pass
+    the same value to `--port`:
+
+    ```bash
+    python -m uvicorn app.main:app --host 0.0.0.0 --port $BACKEND_PORT
+    ```
+
+    For long-running deployments, wrap the process in a process manager such as
+    **systemd**, **supervisord**, or run it inside a container so it restarts
+    automatically on failure.
+  </Step>
+
+  <Step title="Verify the deployment">
+    Once both services are running, confirm everything is wired up correctly:
+
+    1. Open the frontend URL in a browser — the map should load.
+    2. Hit the health endpoint directly:
+
+       ```bash
+       curl https://api.yourdomain.com/health
+       ```
+
+       A healthy response looks like:
+
+       ```json
+       {
+         "status": "ok",
+         "earthEngine": {
+           "connected": true,
+           "detail": "connected"
+         }
+       }
+       ```
+
+    3. Navigate to the Route Calculation view and confirm the NO2 overlay
+       renders without network errors in the browser DevTools console.
+  </Step>
+</Steps>

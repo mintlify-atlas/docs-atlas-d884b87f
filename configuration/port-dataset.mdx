@@ -1,0 +1,146 @@
+---
+title: "Gulf of Guayaquil port dataset"
+description: "Reference for the Gulf of Guayaquil GeoJSON port dataset bundled with LogiHaul: feature fields, how ports load as route origins, and international destinations."
+---
+
+LogiHaul ships a local GeoJSON file — `src/data/ports-golfo-guayaquil.geojson` — that lists ports and terminals in the Gulf of Guayaquil, Ecuador. The file is loaded at runtime with no external API call, which keeps the app functional offline and avoids usage quotas. Ports from this dataset appear as origin options in the Route Calculation panel.
+
+## Dataset structure
+
+The file is a standard GeoJSON `FeatureCollection`. Each feature represents one port or terminal.
+
+```json
+{
+  "type": "FeatureCollection",
+  "name": "puertos_golfo_guayaquil",
+  "metadata": {
+    "description": "Puertos y terminales conectados al Golfo de Guayaquil para uso local sin API externa.",
+    "last_update": "2026-03-28",
+    "sources": ["UN/LOCODE Ecuador", "Cartografia portuaria de operadores de terminales", "OpenStreetMap y Wikidata para georreferenciacion"],
+    "note": "Coordenadas en WGS84 (EPSG:4326)."
+  },
+  "features": [...]
+}
+```
+
+Coordinates are in WGS84 (EPSG:4326) with longitude first, latitude second — standard GeoJSON order.
+
+## Feature properties
+
+Each feature's `properties` object contains the following fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Unique identifier for the port entry (e.g. `ecgye_contecon`) |
+| `name` | string | Full display name of the port or terminal |
+| `city` | string | Municipality where the port is located |
+| `country` | string | Country name (always `"Ecuador"` for this dataset) |
+| `unlocode` | string | UN/LOCODE for the port location (e.g. `ECGYE` for Guayaquil) |
+| `kind` | string | Terminal type in Spanish (e.g. `Terminal de contenedores`, `Puerto de aguas profundas`) |
+| `traffic_score` | number | Relative traffic volume index (0–100), used to rank ports |
+| `confidence` | string | Data confidence level: `high` or `medium` |
+
+## Ports in the dataset
+
+The dataset includes eight entries across four locations in the Gulf of Guayaquil:
+
+| Name | City | UN/LOCODE | Kind | Traffic score | Confidence |
+|---|---|---|---|---|---|
+| Autoridad Portuaria de Guayaquil | Guayaquil | ECGYE | Autoridad portuaria | 93 | high |
+| CONTECON Guayaquil | Guayaquil | ECGYE | Terminal de contenedores | 96 | high |
+| Terminal Portuario de Guayaquil | Guayaquil | ECGYE | Terminal multiproposito | 89 | medium |
+| Trinipuerto | Guayaquil | ECGYE | Terminal de contenedores | 84 | medium |
+| DP World Posorja | Posorja | ECPOS | Puerto de aguas profundas | 94 | high |
+| Terminales de Posorja | Posorja | ECPOS | Zona portuaria | 81 | medium |
+| Puerto Bolivar | Machala | ECPBO | Puerto comercial | 88 | high |
+| Muelle de Isla Puna | Puna | ECPNA | Muelle logistico | 63 | medium |
+
+## How ports are loaded
+
+`src/data/ports.js` imports the raw GeoJSON as a string using Vite's `?raw` query, parses it, and exposes two functions:
+
+```javascript
+// Returns all ports as flat objects with lat/lng resolved from GeoJSON coordinates
+export function getPortsForMap() { ... }
+
+// Returns the top N ports sorted by traffic_score descending (default: 3)
+export function getTopPorts(limit = 3) { ... }
+```
+
+Each object returned by `getPortsForMap()` has the shape:
+
+```javascript
+{
+  id:           "ecgye_contecon",
+  name:         "CONTECON Guayaquil",
+  city:         "Guayaquil",
+  country:      "Ecuador",
+  type:         "Terminal de contenedores",  // mapped from `kind`
+  unlocode:     "ECGYE",
+  trafficScore: 96,
+  confidence:   "high",
+  lat:          -2.2638,
+  lng:          -79.8878
+}
+```
+
+The Route Calculation panel uses `getPortsForMap()` to populate the origin selector dropdown.
+
+## International destinations
+
+In addition to the local origin ports, LogiHaul includes a hardcoded list of international destination ports. These destinations each have a corridor key that maps to a named maritime route:
+
+| Destination | Country | Corridor key |
+|---|---|---|
+| Balboa | Panama | `pa-balboa` |
+| Callao | Peru | `pe-callao` |
+| Buenaventura | Colombia | `co-buenaventura` |
+| Manzanillo | Mexico | `mx-manzanillo` |
+| Los Angeles | USA | — |
+| Buenos Aires | Argentina | — |
+| Rotterdam | Netherlands | — |
+| Shanghai | China | — |
+
+## Maritime corridor system
+
+For destinations with a named corridor, the route planner follows pre-defined waypoints instead of drawing a straight great-circle path. The corridors are defined in `MARITIME_CORRIDORS` inside `src/utils/routePlanning.js`:
+
+```javascript
+const GULF_EXIT_POINT = { lat: -2.98, lng: -80.43 }
+
+const MARITIME_CORRIDORS = {
+  'pa-balboa': [
+    { lat: -2.2,  lng: -81.15 },
+    { lat:  0.6,  lng: -81.6  },
+    { lat:  3.4,  lng: -81.35 },
+    { lat:  6.4,  lng: -80.8  },
+    { lat:  8.55, lng: -80    },
+  ],
+  'co-buenaventura': [
+    { lat: -2.2,  lng: -81.15 },
+    { lat: -0.3,  lng: -81.55 },
+    { lat:  1.9,  lng: -81.05 },
+    { lat:  3.35, lng: -79.95 },
+  ],
+  'pe-callao': [
+    { lat:  -3.8, lng: -81.05 },
+    { lat:  -6.8, lng: -81.4  },
+    { lat:  -9.8, lng: -80.95 },
+    { lat: -11.4, lng: -79.65 },
+  ],
+  'mx-manzanillo': [
+    { lat: -2.2,  lng: -81.15 },
+    { lat:  1.7,  lng: -82    },
+    { lat:  5.4,  lng: -84    },
+    { lat:  9.1,  lng: -86.2  },
+    { lat: 13.8,  lng: -92.4  },
+    { lat: 17.4,  lng: -101.1 },
+  ],
+}
+```
+
+When a vessel originates from a port more than 35 km from the Gulf exit point (`lat: -2.98, lng: -80.43`), the router inserts that exit point as the first waypoint before the corridor begins.
+
+<Note>
+  Destinations without a named corridor — Los Angeles, Buenos Aires, Rotterdam, and Shanghai — use a fallback ocean path. The router calculates an offshore longitude west of both the origin and destination, then traces a two-segment path at offset latitudes. The lateral offset increases when high-pollution nodes are detected along the midpoint longitude, nudging the route away from those areas.
+</Note>

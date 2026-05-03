@@ -1,0 +1,143 @@
+---
+title: "Establishments: logistics electrification map"
+description: "Score maritime and terrestrial logistics nodes for electric equipment adoption using real fuel data, vessel traffic, monthly NO2, and supply chain operations."
+---
+
+The Establishments view — titled **Logistics Potential** in the UI — maps every candidate electrification site across the Gulf of Guayaquil port ecosystem and its surrounding road corridors. Each node is scored using a multi-factor model that weighs real fuel consumption records, berth operation counts, monthly Sentinel-5P NO2 readings, road truck flows, and grid feasibility. The Project Comparison panel lets you select any node and see the Before (diesel) vs. After (electric) CO2 analysis for a full annual cycle.
+
+## Layer modes
+
+Use the three filter buttons at the top of the sidebar to control which nodes appear on the map and in the recommendations list.
+
+<Tabs>
+  <Tab title="Maritime">
+    Maritime nodes represent port berths where **electric forklifts** can replace diesel-powered yard equipment. Each node is tied to a specific Contecon berth and an operations index derived from historical berth call records.
+
+    **Scoring formula:**
+    ```
+    score = maritimeOpsIndex × 0.27
+          + co2ImpactIndex   × 0.20
+          + no2ExposureIndex × 0.15
+          + co2ReductionIndex × 0.14
+          + gridFeasibility  × 0.11
+          + energyEconomicsIndex × 0.08
+          + fuelCarbonPressure × 0.03
+          + no2Pressure × 0.02
+    ```
+
+    **Emissions model:**
+    - Diesel baseline: 4.2 L/h × 2.68 kgCO2/L = **11.256 kgCO2/h** per forklift
+    - Electric baseline: 5 kWh/h × 0.1616 tCO2eq/MWh = **0.000808 tCO2/h** per forklift
+    - Annual hours: `(8 + berthOps × 1.4) × 365`
+
+    **Top maritime nodes:**
+
+    | Node | Berth | Ops index | Potential |
+    |---|---|---|---|
+    | Trinitaria Node - Heavy Cargo | Q2 | 92 | High |
+    | Contecon Gate Sur | QB | 87 | High |
+    | Cascajal Canal - Mobile Charging | Q4 | 64 | Moderate |
+    | Posorja Corridor - Maritime Interface | Q6 | 58 | Moderate |
+
+    **Load profile (maritime):** peak 20%, mid 35%, valley 45%. Maritime hubs run longer nocturnal windows, which shifts most consumption to the cheaper valley tariff (0.05 USD/kWh).
+  </Tab>
+
+  <Tab title="Terrestrial">
+    Terrestrial nodes represent road corridors where **heavy cargo trucks** can be electrified. Each node is scored based on daily truck flow, road emission index, idle penalty, and grid feasibility.
+
+    **Scoring formula:**
+    ```
+    score = flowNormalized    × 0.24
+          + roadEmissionIndex × 0.18
+          + co2ReductionIndex × 0.16
+          + idlePenaltyIndex  × 0.14
+          + gridFeasibility   × 0.10
+          + energyEconomicsIndex × 0.08
+          + no2ExposureIndex  × 0.08
+          + no2Pressure × 0.02
+    ```
+
+    **Emissions model:**
+    - Diesel baseline: 900 gCO2/km (reference value from `dieselTruckGco2PerKm`)
+    - Electric baseline: 1.35 kWh/km × 0.1616 tCO2eq/MWh = **0.2182 kgCO2/km** per truck
+    - Annual km: `truckFlowDaily × corridorKm × 365`
+
+    **Top terrestrial nodes:**
+
+    | Node | Daily trucks | Corridor (km) | Road emission index |
+    |---|---|---|---|
+    | South Port Node - Trinitaria | 2,400 | 24 | 88 |
+    | Eje Contecon - Av. 25 de Julio | 2,100 | 18 | 82 |
+    | Parques Industriales Via a Daule | 1,600 | 36 | 71 |
+    | Via a la Costa Corridor | 1,500 | 41 | 69 |
+    | Samborondon Last Mile | 900 | 16 | 52 |
+
+    **Load profile (terrestrial):** peak 30%, mid 50%, valley 20%. Trucks operate mostly during business hours, leading to a heavier mid-period consumption.
+  </Tab>
+
+  <Tab title="Mixed">
+    Shows all maritime and terrestrial nodes on the map simultaneously. The recommendations list shows the top two maritime nodes and top two terrestrial nodes sorted by score. Use this mode to compare electrification priority across segments at a glance.
+  </Tab>
+</Tabs>
+
+## KPI dashboard
+
+The four KPI cards in the sidebar summarize the current filtered node set:
+
+| KPI | Description |
+|---|---|
+| **Maritime Score** | Average electrification score across all maritime nodes (out of 100) |
+| **Terrestrial Score** | Average electrification score across all terrestrial nodes (out of 100) |
+| **NO2 Trend** | Year-on-year change in annual mean NO2: `(2024 mean − 2023 mean) / 2023 mean × 100` (%). Source: Sentinel-5P annual means (2023: 1.445 × 10⁻⁵ mol/m², 2024: 1.533 × 10⁻⁵ mol/m²) |
+| **Effective Tariff** | Weighted average of maritime and terrestrial effective electric rates (USD/kWh), including time-of-use energy charge and demand charge overhead |
+
+## Project comparison panel
+
+Select any node from the dropdown to see a Before/After decarbonization analysis:
+
+<CardGroup cols={2}>
+  <Card title="Before (Diesel)" icon="fire">
+    Annual tCO2 from current diesel operations. Calculated as `annualActivity × dieselEmissionFactor`.
+    - Maritime: `annualHours × 11.256 kgCO2/h ÷ 1000`
+    - Terrestrial: `annualKm × 0.900 kgCO2/km ÷ 1000`
+  </Card>
+  <Card title="After (Electric)" icon="leaf">
+    Annual tCO2 after electrification using Ecuador's grid factor of **0.1616 tCO2eq/MWh** (source: ARCONEL-003/2026, Factor red Ecuador 2026).
+    - Maritime: `annualHours × 5 kWh/h × 0.1616 tCO2eq/MWh`
+    - Terrestrial: `annualKm × 1.35 kWh/km × 0.1616 tCO2eq/MWh`
+  </Card>
+</CardGroup>
+
+The panel also shows:
+- **CO2 Avoided** — `beforeCo2T − afterCo2T` in tCO2/year
+- **Reduction %** — `(beforeCo2T − afterCo2T) / beforeCo2T × 100`
+- **Recommended annual energy cost** — `annualKwh × effectiveElectricRate` (USD/year)
+
+## Electrification cost model
+
+Energy costs use time-of-use tariffs from **ARCONEL-003/2026** (Guayaquil-CNEL region):
+
+| Period | Window | Rate (USD/kWh) |
+|---|---|---|
+| Peak | 18:00–22:00 | 0.11 |
+| Mid | 08:00–18:00 | 0.085 |
+| Valley | 22:00–08:00 | 0.05 |
+
+A demand charge of **4.05 USD/kW** is applied to a reference fast-hub capacity of **150 kW**. The demand overhead per kWh is amortized over the monthly operating hours at the site's utilization factor:
+
+- Maritime: `(4.05 × 150) / (30 × 16 × 150 × 0.58)` — based on 16 h/day nocturnal window at 58% utilization
+- Terrestrial: `(4.05 × 150) / (30 × 10 × 150 × 0.44)` — based on 10 h/day daytime window at 44% utilization
+
+The effective electric rate (`energyTariff + demandOverhead`) is what the KPI **Effective Tariff** card displays.
+
+## Data sources
+
+The scoring model is built from the following source datasets:
+
+- `BD consumos/Tráfico de Naves – Contecon.csv` — berth operation counts
+- `BD consumos/datos_combustible_completo.csv` — maritime fuel mix (HFO, diesel/MGO, LNG, methanol)
+- `BD consumos/NO2_mensual_Golfo_Guayaquil.csv` — monthly NO2 measurements
+- `BD consumos/Co2.xlsm` — CO2 accounting workbook
+- `BD consumos/Ecuador-oecd.xlsx` — national energy and emissions data
+- `ARCONEL-003/2026` — hourly tariffs and demand charge (MT voltage level)
+- `Earth Engine: COPERNICUS/S5P/NRTI/L3_NO2` — Sentinel-5P NO2 tiles

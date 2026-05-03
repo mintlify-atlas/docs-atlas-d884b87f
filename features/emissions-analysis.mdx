@@ -1,0 +1,140 @@
+---
+title: "Emissions analysis and CII compliance"
+description: "Understand how LogiHaul calculates CO2 per nautical mile, total trip emissions, CII ratings, and satellite-correlated NO2 impact for every route plan."
+---
+
+LogiHaul computes greenhouse gas emissions at the trip level using the IMO Carbon Intensity Indicator (CII) framework, supplemented by satellite-derived NO2 data from Sentinel-5P and nighttime light activity from VIIRS. Every number shown in the Route Calculation view is derived from the ship library's physical constants and the route distance computed via the Haversine formula — no synthetic averages are used.
+
+## CO2 per nautical mile
+
+Each vessel type in the ship library carries a base `co2nm` value in tonnes of CO2 per nautical mile. Each size sub-class applies a scaling factor to that base rate:
+
+```
+co2PerNm = ship.co2nm × sizeData.factor
+```
+
+For example, a Containership Neo-Panamax (factor 0.45) emits `0.4944 × 0.45 = 0.2225 t CO2/nm`, while a Small Feeder (factor 0.66) emits `0.4944 × 0.66 = 0.3263 t CO2/nm`.
+
+### Vessel type reference table
+
+| Vessel type | ID | Base CO2/nm (t) | Fuel (t/nm) | Day rate (USD) | Port fee (USD) |
+|---|---|---|---|---|---|
+| Containership | `containership` | 0.4944 | 0.065 | 32,000 | 18,000 |
+| Bulk carrier | `bulk` | 0.3235 | 0.055 | 26,000 | 15,000 |
+| Tanker | `tanker` | 0.3929 | 0.070 | 30,000 | 20,000 |
+| General cargo | `general` | 0.2314 | 0.072 | 28,000 | 17,000 |
+| LNG carrier | `lng` | 0.7508 | 0.078 | 36,000 | 22,000 |
+| Gas carrier | `gas` | 0.3199 | 0.066 | 30,000 | 17,500 |
+| Refrigerated cargo | `refrig` | 0.2766 | 0.062 | 29,000 | 16,000 |
+| Ro-Ro cargo | `roro` | 0.3710 | 0.060 | 27,000 | 15,500 |
+
+<Note>
+  LNG carrier and gas carrier are present in the ship library and used by the recommendation engine, but the Route Calculation UI exposes only the six commercial types: containership, bulk carrier, tanker, general cargo, refrigerated cargo, and Ro-Ro.
+</Note>
+
+## Trip and fleet CO2
+
+From `co2PerNm` and the route distance, LogiHaul derives three key emission metrics:
+
+| Metric | Formula | Unit |
+|---|---|---|
+| CO2 per ship (trip) | `co2PerNm × distanceNm` | t CO2 |
+| Total CO2 (fleet) | `co2PerShipTon × requiredShips` | t CO2 |
+| CO2 per kg of cargo | `(co2TotalTon / cargoTon) × 1000` | kg CO2/t |
+
+`requiredShips` is `⌈cargoTon / vesselCapacity⌉`, so when cargo exceeds a single vessel's capacity the emissions and costs scale proportionally.
+
+## CII — Carbon Intensity Indicator
+
+The CII formula uses the **Annual Efficiency Ratio (AER)** adapted to a single trip:
+
+```js
+aer = (co2TripTon × 1e6) / (dwt × distanceNm)
+```
+
+Where `co2TripTon` is the per-ship CO2 in tonnes and `dwt` is the vessel deadweight tonnage. The denominator `dwt × distanceNm` is clamped to a minimum of 1 to avoid division by zero.
+
+### CII rating thresholds
+
+| Rating | AER range | Meaning |
+|---|---|---|
+| **A** | < 3 | Qualified green corridor — very efficient |
+| **B** | 3 – < 4 | Good — meets IMO 2023 regulation |
+| **C** | 4 – < 5.5 | Moderate — improvement plan recommended |
+| **D** | 5.5 – < 7 | Low — requires IMO corrective plan |
+| **E** | ≥ 7 | Deficient — mandatory corrective plan |
+
+<Note>
+  CII class is pre-assigned per size sub-class in the ship library (e.g., Containership Neo-Panamax is class A, Small Feeder is class C). The computed AER from `calcCII()` is shown for the current selection and overrides the pre-assigned class where it differs.
+</Note>
+
+### Size sub-class CII assignments (Containership example)
+
+| Size | DWT | Capacity (t) | Pre-assigned CII |
+|---|---|---|---|
+| Small feeder | 7,000 | 8,000 | C |
+| Medium feeder | 12,000 | 13,000 | C |
+| Panamax | 30,000 | 35,000 | B |
+| Post-Panamax | 60,000 | 65,000 | B |
+| Neo-Panamax | 100,000 | 100,000 | A |
+| ULCV | 180,000 | 200,000 | A |
+
+## Optimization scenarios
+
+LogiHaul models two emission-reduction strategies without changing vessel type:
+
+| Scenario | CO2 factor | Reduction vs. baseline |
+|---|---|---|
+| Current speed | 1.00× | — |
+| Slow steaming | 0.73× | −27% per ship |
+| Optimized route | 0.80× | −20% per ship |
+
+The **slow steaming** scenario lowers CO2 by reducing engine load (modeled as 73% of the base trip CO2). The **optimized route** scenario reflects waypoint refinement that shortens effective sailing distance (80% of base trip CO2). Both scenarios are applied per ship and then multiplied by `requiredShips` to show the fleet-level saving.
+
+```
+slowTotal      = co2PerShipTon × 0.73 × requiredShips
+optimizedTotal = co2PerShipTon × 0.80 × requiredShips
+savingPct      = ((base - optimized) / base) × 100   // = 20%
+```
+
+## NO2 satellite context
+
+Sentinel-5P (COPERNICUS/S5P/NRTI/L3_NO2) provides column NO2 measurements over the Gulf of Guayaquil. LogiHaul correlates those readings with maritime corridor activity using a **35% maritime fraction** — the assumed share of ambient NO2 attributable to vessel traffic in the corridor.
+
+```
+no2Estimated = no2Base × (1 + (requiredShips × 3 − 20) × 0.007)
+no2Optimized = no2Current × (1 − reductionProxy × 0.35)
+```
+
+Where `no2Base` is **14.8 µmol/m²** and `no2Peak` is **20.2 µmol/m²**. The `reductionProxy` is the fractional CO2 reduction from the optimized scenario.
+
+<Note>
+  The annual mean NO2 values from the source data are: 2022 = 1.557 × 10⁻⁵ mol/m², 2023 = 1.445 × 10⁻⁵ mol/m², 2024 = 1.533 × 10⁻⁵ mol/m². The 2024 vs 2023 ratio drives the `no2PressureIndex` used in electrification scoring.
+</Note>
+
+## VIIRS Trinitaria index
+
+The VIIRS (Visible Infrared Imaging Radiometer Suite) nighttime light index for the Trinitaria berth area is fixed at **83.9** in the current dataset. It serves as a relative proxy for port activity intensity. LogiHaul reports:
+
+```
+co2PerViirsUnit = co2TotalTon / 83.9   (t CO2 per VIIRS activity unit)
+```
+
+A higher `co2PerViirsUnit` indicates that each unit of observed nighttime activity corresponds to more CO2 emissions — useful for comparing berths and time periods.
+
+## Monthly emissions projection
+
+The `computeRoutePlan()` function also calculates monthly fleet CO2:
+
+```
+co2MonthTon = co2TotalTon × monthlyShips
+```
+
+This feeds the Savings Journey accumulator and the NO2 expected / optimized monthly projection used in the satellite panel:
+
+```
+no2Expected  = no2Baseline × (1 + (monthlyShips − 20) × 0.008)
+no2Optimized = no2Expected × (1 − 0.20 × 0.35)
+```
+
+The default baseline is **14.8 µmol/m²** and the default monthly ship count is **20 ships/month**.

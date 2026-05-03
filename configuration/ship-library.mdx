@@ -1,0 +1,155 @@
+---
+title: "Ship library: vessel types and emissions factors"
+description: "Reference for LogiHaul's SHIP_LIBRARY: eight vessel types with base CO2, cost parameters, and size variants used in route emissions calculations."
+---
+
+LogiHaul's route planner draws all vessel data from `SHIP_LIBRARY`, a structured constant defined in `src/utils/routePlanning.js`. Each entry in the library describes a vessel type's base emissions intensity, charter economics, and an array of size variants. When the app computes CO2 for a route, it multiplies the type-level base factor by the size-specific scaling factor to arrive at the per-nautical-mile emission.
+
+## Emissions formula
+
+The effective CO2 emission per nautical mile for a specific vessel and size is:
+
+```javascript
+co2PerNm = ship.co2nm * sizeData.factor
+```
+
+where `ship.co2nm` is the base value from the vessel type entry, and `sizeData.factor` scales that base up or down for the chosen size variant. The total CO2 for a trip is then:
+
+```javascript
+co2TripTon = co2PerNm * distanceNm
+```
+
+If multiple vessels are required to carry the cargo, `co2TripTon` is multiplied by `requiredShips`.
+
+## Vessel type summary
+
+| Vessel type | CO2/nm base (t) | Day rate (USD) | Fuel/nm (t) | Port fee (USD) |
+|---|---|---|---|---|
+| Containership | 0.4944 | 32,000 | 0.065 | 18,000 |
+| Bulk carrier | 0.3235 | 26,000 | 0.055 | 15,000 |
+| Tanker | 0.3929 | 30,000 | 0.070 | 20,000 |
+| General cargo | 0.2314 | 28,000 | 0.072 | 17,000 |
+| LNG carrier | 0.7508 | 36,000 | 0.078 | 22,000 |
+| Gas carrier | 0.3199 | 30,000 | 0.066 | 17,500 |
+| Refrigerated cargo | 0.2766 | 29,000 | 0.062 | 16,000 |
+| Ro-Ro cargo | 0.3710 | 27,000 | 0.060 | 15,500 |
+
+## Vessel type details
+
+Each accordion below lists the size variants for the vessel type, including deadweight tonnage (DWT), cargo capacity, size scaling factor, and CII class where defined.
+
+<AccordionGroup>
+
+  <Accordion title="Containership (co2nm: 0.4944)">
+    Label: **Containership**
+
+    | Size ID | Label | DWT (t) | Capacity (t) | Factor | CII class |
+    |---|---|---|---|---|---|
+    | `feeder` | Small feeder | 7,000 | 8,000 | 0.66 | C |
+    | `mediano` | Medium feeder | 12,000 | 13,000 | 0.68 | C |
+    | `panamax` | Panamax | 30,000 | 35,000 | 0.58 | B |
+    | `post-panamax` | Post-Panamax | 60,000 | 65,000 | 0.51 | B |
+    | `neo-panamax` | Neo-Panamax | 100,000 | 100,000 | 0.45 | A |
+    | `ulcv` | ULCV | 180,000 | 200,000 | 0.39 | A |
+  </Accordion>
+
+  <Accordion title="Bulk carrier (co2nm: 0.3235)">
+    Label: **Bulk carrier**
+
+    | Size ID | Label | DWT (t) | Capacity (t) | Factor | CII class |
+    |---|---|---|---|---|---|
+    | `handysize` | Handysize | 7,000 | 8,000 | 0.80 | C |
+    | `handymax` | Handymax | 15,000 | 18,000 | 0.70 | B |
+    | `supramax` | Supramax | 55,000 | 55,000 | 0.55 | B |
+    | `panamax` | Panamax | 70,000 | 72,000 | 0.45 | A |
+    | `capesize` | Capesize | 180,000 | 180,000 | 0.38 | A |
+  </Accordion>
+
+  <Accordion title="Tanker (co2nm: 0.3929)">
+    Label: **Tanker**
+
+    | Size ID | Label | DWT (t) | Capacity (t) | Factor | CII class |
+    |---|---|---|---|---|---|
+    | `mr` | Handy / MR | 12,000 | 18,000 | 0.90 | C |
+    | `aframax` | Aframax / LR2 | 90,000 | 90,000 | 0.50 | B |
+    | `vlcc` | VLCC | 280,000 | 280,000 | 0.38 | A |
+  </Accordion>
+
+  <Accordion title="General cargo (co2nm: 0.2314)">
+    Label: **General cargo**
+
+    | Size ID | Label | DWT (t) | Capacity (t) | Factor | CII class |
+    |---|---|---|---|---|---|
+    | `small` | Small | 1,500 | 2,500 | 1.20 | D |
+    | `medium` | Medium | 8,000 | 10,000 | 0.65 | C |
+    | `large` | Large | 25,000 | 25,000 | 0.45 | B |
+  </Accordion>
+
+  <Accordion title="LNG carrier (co2nm: 0.7508)">
+    Label: **LNG carrier**
+
+    LNG sizes do not have a CII class assigned in the library.
+
+    | Size ID | Label | DWT (t) | Factor |
+    |---|---|---|---|
+    | `small` | Small LNG | 5,000 | 1.80 |
+    | `conventional` | Conventional LNG | 80,000 | 0.95 |
+  </Accordion>
+
+  <Accordion title="Gas carrier (co2nm: 0.3199)">
+    Label: **Gas carrier**
+
+    Gas sizes do not have a CII class assigned in the library.
+
+    | Size ID | Label | DWT (t) | Factor |
+    |---|---|---|---|
+    | `small` | Small gas | 5,000 | 1.40 |
+    | `large` | Large gas | 50,000 | 0.80 |
+  </Accordion>
+
+  <Accordion title="Refrigerated cargo (co2nm: 0.2766)">
+    Label: **Refrigerated cargo**
+
+    | Size ID | Label | DWT (t) | Capacity (t) | Factor | CII class |
+    |---|---|---|---|---|---|
+    | `reefer` | Standard reefer | 12,000 | 12,000 | 0.85 | B |
+  </Accordion>
+
+  <Accordion title="Ro-Ro cargo (co2nm: 0.3710)">
+    Label: **Ro-Ro cargo**
+
+    | Size ID | Label | DWT (t) | Capacity (t) | Factor | CII class |
+    |---|---|---|---|---|---|
+    | `roro` | Standard Ro-Ro | 15,000 | 5,000 | 0.90 | C |
+  </Accordion>
+
+</AccordionGroup>
+
+## Ship colors
+
+`SHIP_COLORS` maps each vessel type key to a hex color used in the comparison chart and route visualization.
+
+```javascript
+export const SHIP_COLORS = {
+  containership: '#4ade80',
+  bulk:          '#60a5fa',
+  tanker:        '#fbbf24',
+  general:       '#a3e635',
+  refrig:        '#c084fc',
+  roro:          '#fb923c',
+  lng:           '#f87171',
+  gas:           '#38bdf8',
+}
+```
+
+## CII rating thresholds
+
+The Carbon Intensity Indicator (CII) rating is derived from the Annual Efficiency Ratio (AER). LogiHaul uses `calcCII` from the same module to compute a trip-level rating:
+
+| AER (g CO2 / DWT·nm) | Rating | Meaning |
+|---|---|---|
+| < 3 | A | Qualified green corridor — very efficient |
+| 3 – 4 | B | Good — meets IMO 2023 regulation |
+| 4 – 5.5 | C | Moderate — improvement plan recommended |
+| 5.5 – 7 | D | Low — requires IMO corrective plan |
+| ≥ 7 | E | Deficient — mandatory corrective plan |

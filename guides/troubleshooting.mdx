@@ -1,0 +1,253 @@
+---
+title: "Troubleshooting LogiHaul"
+description: "Diagnose and fix the most common issues in LogiHaul: map tiles, NO2 satellite data, CORS errors, backend startup failures, and frontend build problems."
+---
+
+Most LogiHaul issues fall into one of two buckets: the frontend cannot reach the backend, or the backend cannot authenticate with Google Earth Engine. The sections below cover the most common symptoms and how to resolve each one. Start with the health endpoint and browser DevTools — together they surface the root cause of roughly 80% of reported issues.
+
+<Note>
+  The FastAPI backend exposes a `GET /health` endpoint at whatever host and port
+  `VITE_API_BASE_URL` points to. Check its response first for any backend-related
+  issue — the `earthEngine.connected` and `earthEngine.detail` fields tell you
+  whether Earth Engine initialised successfully.
+
+  ```bash
+  curl http://localhost:8000/health
+  ```
+</Note>
+
+<Tip>
+  Open your browser's DevTools (F12) and switch to the **Network** tab before
+  reproducing an issue. Failed requests show the exact URL, HTTP status code, and
+  response body, which is far more actionable than the generic error messages
+  displayed in the UI.
+</Tip>
+
+---
+
+<AccordionGroup>
+  <Accordion title="Map tiles not loading">
+    The interactive map is powered by the Google Maps JavaScript API. If tiles
+    are blank or the map container shows an error banner, work through these
+    checks:
+
+    1. **Verify the API key is set.** Open the root `.env` file and confirm
+       `VITE_GOOGLE_MAPS_API_KEY` has a real value — not the placeholder
+       `YOUR_GOOGLE_MAPS_API_KEY` from the example file.
+
+       ```env
+       VITE_GOOGLE_MAPS_API_KEY=AIza...
+       ```
+
+       After editing `.env`, restart the dev server (`npm run dev`) because
+       Vite only reads environment variables at startup.
+
+    2. **Check that the Maps JavaScript API is enabled.** In the
+       [Google Cloud Console](https://console.cloud.google.com/), navigate to
+       **APIs & Services → Library** and confirm the **Maps JavaScript API** is
+       enabled for the project that owns the key.
+
+    3. **Check API key restrictions.** In **APIs & Services → Credentials**,
+       open the key and look at the HTTP referrers (website restrictions)
+       section. During development the key must allow `http://localhost:5173/*`
+       (or have no HTTP referrer restrictions). A wildcard restriction like
+       `*.yourdomain.com` will block local dev traffic.
+
+    4. **Look for errors in the DevTools Console.** Google Maps reports
+       authentication errors (invalid key, API not enabled, billing not set up)
+       directly to the browser console with error codes such as
+       `InvalidKeyMapError` or `ApiNotActivatedMapError`.
+  </Accordion>
+
+  <Accordion title="NO2 / satellite data not showing">
+    The NO2 overlay is fetched from the FastAPI backend, which calls Google
+    Earth Engine. If the overlay is missing or the route-analysis panel shows
+    no data:
+
+    1. **Confirm the backend is running.** Check that the process started
+       without errors and is listening on the expected port:
+
+       ```bash
+       curl http://localhost:8000/health
+       ```
+
+    2. **Read the health-endpoint response carefully.** Look at the
+       `earthEngine` object:
+
+       ```json
+       {
+         "status": "ok",
+         "earthEngine": {
+           "connected": false,
+           "detail": "Could not initialize Earth Engine: ..."
+         }
+       }
+       ```
+
+       If `connected` is `false`, the detail field contains the underlying
+       error message from the Earth Engine SDK.
+
+    3. **Check Earth Engine credentials.** Open `backend/.env` and verify the
+       authentication method you are using:
+
+       - **Service account** (recommended for servers):
+
+         ```env
+         EE_SERVICE_ACCOUNT=your-sa@your-project.iam.gserviceaccount.com
+         EE_PRIVATE_KEY_PATH=/path/to/private-key.json
+         ```
+
+         Make sure the private-key JSON file exists at that path and is
+         readable by the process user.
+
+       - **Local credentials** (development only):
+
+         Leave `EE_SERVICE_ACCOUNT` empty. The backend falls back to locally
+         authenticated credentials. If authentication has expired, re-run:
+
+         ```bash
+         earthengine authenticate
+         ```
+
+    4. **Verify the EE project exists and has the API enabled.** The project
+       set in `EE_PROJECT_ID` must exist in Google Cloud and have the
+       **Earth Engine API** enabled under **APIs & Services → Library**.
+
+    5. **Check `VITE_API_BASE_URL`.** The frontend must point to the running
+       backend. Confirm the value in the root `.env`:
+
+       ```env
+       VITE_API_BASE_URL=http://localhost:8000
+       ```
+  </Accordion>
+
+  <Accordion title="CORS errors in the browser console">
+    CORS errors appear in the DevTools console as messages like
+    `Access to fetch at 'http://localhost:8000/...' from origin
+    'http://localhost:5173' has been blocked by CORS policy`. They mean the
+    backend is rejecting the browser's preflight request.
+
+    1. **Match `CORS_ORIGIN` exactly to your frontend origin.** Open
+       `backend/.env` and set:
+
+       ```env
+       CORS_ORIGIN=http://localhost:5173
+       ```
+
+       The value must be an exact origin — scheme, hostname, and port — with
+       **no trailing slash**. `http://localhost:5173/` (with a slash) will not
+       match and CORS will still be blocked.
+
+    2. **Restart the backend after editing `.env`.** The backend reads
+       environment variables at startup; a running process will not pick up
+       changes until it is restarted.
+
+       ```bash
+       # Stop the current process (Ctrl+C), then:
+       python -m uvicorn app.main:app --reload --port 8000
+       ```
+
+    3. **In production**, update `CORS_ORIGIN` to your deployed frontend domain:
+
+       ```env
+       CORS_ORIGIN=https://yourdomain.com
+       ```
+  </Accordion>
+
+  <Accordion title="Backend fails to start">
+    If the uvicorn process exits immediately or throws an import error on
+    startup:
+
+    1. **Verify Python version.** LogiHaul requires Python 3.10 or later:
+
+       ```bash
+       python3 --version
+       ```
+
+    2. **Activate the virtual environment.** If the venv is not active,
+       packages installed inside it are invisible to the interpreter:
+
+       ```bash
+       # macOS / Linux
+       source backend/.venv/bin/activate
+
+       # Windows (PowerShell)
+       backend\.venv\Scripts\Activate.ps1
+       ```
+
+    3. **Install all dependencies.** After activating the venv, reinstall from
+       the pinned requirements file:
+
+       ```bash
+       pip install -r requirements.txt
+       ```
+
+       The requirements file pins:
+
+       ```
+       fastapi==0.116.1
+       uvicorn[standard]==0.35.0
+       earthengine-api==1.7.19
+       python-dotenv==1.1.1
+       ```
+
+    4. **Check that `backend/.env` exists.** The backend uses `python-dotenv`
+       to load environment variables from `backend/.env`. If the file is
+       missing, copy from the example:
+
+       ```bash
+       cp backend/.env.example backend/.env
+       ```
+
+       Then fill in any required values before restarting.
+  </Accordion>
+
+  <Accordion title="npm install or npm run dev fails">
+    Frontend tooling issues are almost always a Node.js version or stale
+    dependency problem:
+
+    1. **Check Node.js and npm versions.** LogiHaul requires Node.js 20+ and
+       npm 10+:
+
+       ```bash
+       node --version
+       npm --version
+       ```
+
+       If the versions are lower, install the latest LTS release from
+       [nodejs.org](https://nodejs.org) or via a version manager such as `nvm`.
+
+    2. **Clear the dependency cache and reinstall.** A corrupted
+       `node_modules` directory or a `package-lock.json` that is out of sync
+       with `package.json` can cause cryptic install or build errors. Delete
+       both and reinstall:
+
+       ```bash
+       rm -rf node_modules package-lock.json
+       npm install
+       ```
+
+    3. **Confirm `.env` exists in the project root.** Vite will start without
+       it, but any component that reads `import.meta.env.VITE_*` will receive
+       `undefined`. Copy from the example and fill in your values:
+
+       ```bash
+       cp .env.example .env
+       ```
+  </Accordion>
+
+  <Accordion title="Fleet capacity alert shows">
+    A fleet capacity alert appears in the Route Calculation view when the total
+    cargo tonnage you have entered exceeds the capacity of a single vessel of
+    the selected type. This is an **informational notice**, not an error.
+
+    - LogiHaul automatically calculates the minimum number of vessels required
+      to carry the entered tonnage and factors that count into the emissions
+      estimate.
+    - If you want to avoid splitting the load across multiple vessels, either
+      **reduce the cargo tonnage** or **select a larger vessel size** from the
+      ship-type selector.
+    - The alert does not prevent route calculation — the analysis will proceed
+      using the computed fleet size.
+  </Accordion>
+</AccordionGroup>

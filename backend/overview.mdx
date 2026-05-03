@@ -1,0 +1,92 @@
+---
+title: "Backend overview: FastAPI and Earth Engine"
+description: "The LogiHaul backend is a FastAPI service that authenticates with Google Earth Engine on startup and serves Sentinel-5P NO2 tile data to the frontend."
+---
+
+The LogiHaul backend is a lightweight FastAPI application whose sole responsibility is bridging the frontend to Google Earth Engine. It authenticates with Earth Engine when the server starts, exposes a health-check endpoint so the frontend knows whether satellite data is available, and serves a single tile-layer endpoint that returns the Sentinel-5P NO2 map for any date range you request.
+
+## Dependencies
+
+The backend is intentionally minimal. All four packages are pinned in `requirements.txt`:
+
+| Package | Version | Purpose |
+|---|---|---|
+| `fastapi` | 0.116.1 | HTTP framework and request routing |
+| `uvicorn[standard]` | 0.35.0 | ASGI server |
+| `earthengine-api` | 1.7.19 | Google Earth Engine Python client |
+| `python-dotenv` | 1.1.1 | Loads `.env` file into environment variables |
+
+## Earth Engine connection check on startup
+
+When the server starts, the `startup_earth_engine_check` lifecycle handler calls `verify_earth_engine_connection()`. That function initializes the Earth Engine client and makes a lightweight `ee.Number(1).getInfo()` call to confirm that authentication and network access are working. The result is stored on the application state:
+
+```python
+app.state.ee_connected = True   # or False on failure
+app.state.ee_detail   = "connected"  # or the error message string
+```
+
+The `/health` endpoint reads these two values directly, so any client can check Earth Engine status without triggering a new API call.
+
+## Authentication methods
+
+Earth Engine initialization uses `@lru_cache(maxsize=1)`, so the credentials are set up exactly once per process. The method used depends on which environment variables are present:
+
+**Service account** — used in production deployments. Set both variables in your `.env` file:
+
+```bash
+EE_SERVICE_ACCOUNT=my-sa@my-project.iam.gserviceaccount.com
+EE_PRIVATE_KEY_PATH=/secrets/ee-private-key.json
+```
+
+**Application Default Credentials** — used for local development. If either variable is empty, `ee.Initialize(project=project_id)` is called without explicit credentials, which picks up a local `ee.Authenticate()` session or the environment's ADC.
+
+The Google Cloud project is read from `EE_PROJECT_ID` and defaults to `hackspace-491604`.
+
+## CORS configuration
+
+The backend allows cross-origin requests from one origin, controlled by the `CORS_ORIGIN` environment variable:
+
+```bash
+CORS_ORIGIN=http://localhost:5173   # default (Vite dev server)
+```
+
+Set this to your production frontend URL before deploying. All HTTP methods and headers are permitted for the allowed origin.
+
+## Starting the backend
+
+<Steps>
+  <Step title="Install dependencies">
+    Create and activate a virtual environment, then install from `requirements.txt`:
+
+    ```bash
+    python -m venv .venv
+    source .venv/bin/activate
+    pip install -r requirements.txt
+    ```
+  </Step>
+  <Step title="Configure environment variables">
+    Copy or create a `.env` file in the `backend/` directory. At minimum, set your Earth Engine credentials:
+
+    ```bash
+    EE_PROJECT_ID=your-gcp-project-id
+    EE_SERVICE_ACCOUNT=your-sa@your-project.iam.gserviceaccount.com
+    EE_PRIVATE_KEY_PATH=/path/to/private-key.json
+    CORS_ORIGIN=http://localhost:5173
+    ```
+
+    For local development without a service account, run `earthengine authenticate` first and omit `EE_SERVICE_ACCOUNT` and `EE_PRIVATE_KEY_PATH`.
+  </Step>
+  <Step title="Start the server">
+    Run the development server from the `backend/` directory:
+
+    ```bash
+    python -m uvicorn app.main:app --reload --port 8000
+    ```
+
+    The server listens on `http://localhost:8000`. On startup, you will see a log line from the Earth Engine connection check. Confirm the service is healthy before starting the frontend:
+
+    ```bash
+    curl http://localhost:8000/health
+    ```
+  </Step>
+</Steps>

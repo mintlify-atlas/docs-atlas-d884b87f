@@ -1,0 +1,162 @@
+---
+title: "Route Calculation: plan green maritime corridors"
+description: "Configure vessel, cargo, and cost assumptions to compute the lowest-emission or lowest-cost route across the Gulf of Guayaquil green corridor network."
+---
+
+The Route Calculation view is the central planning workspace in LogiHaul. It lets operators select an origin port from the Gulf of Guayaquil local dataset, choose a destination on the Pacific coast or beyond, configure the vessel and cargo parameters, and receive a full emissions and cost breakdown — including satellite-validated NO2 context — within seconds.
+
+## Supported corridors
+
+LogiHaul includes four pre-built Pacific maritime corridors originating from the Gulf of Guayaquil exit point (lat -2.98, lng -80.43):
+
+| Corridor ID | Destination | Coordinates |
+|---|---|---|
+| `pa-balboa` | Balboa, Panama | 8.95°N, 79.57°W |
+| `pe-callao` | Callao, Peru | 12.05°S, 77.14°W |
+| `co-buenaventura` | Buenaventura, Colombia | 3.89°N, 77.07°W |
+| `mx-manzanillo` | Manzanillo, Mexico | 19.05°N, 104.32°W |
+
+Additional destinations (Los Angeles USA, Buenos Aires Argentina, Rotterdam Netherlands, Shanghai China) are available as fallback ocean-path routes when no pre-built corridor exists.
+
+## Vessel types
+
+The UI exposes six vessel categories. Each has distinct CO2/nm, day rate, port fee, and size sub-classes:
+
+| Vessel type | Internal ID | CO2/nm (t) |
+|---|---|---|
+| Containership | `containership` | 0.4944 |
+| Bulk carrier | `bulk` | 0.3235 |
+| Tanker | `tanker` | 0.3929 |
+| General cargo | `general` | 0.2314 |
+| Refrigerated cargo | `refrig` | 0.2766 |
+| Ro-Ro cargo | `roro` | 0.3710 |
+
+## How to plan a route
+
+<Steps>
+  <Step title="Select origin port">
+    Pick the departure port from the Gulf of Guayaquil local dataset. Ports are sorted by descending traffic score so the highest-volume berths appear first.
+  </Step>
+
+  <Step title="Select destination">
+    Choose from the four green corridor destinations or one of the additional international ports. The app resolves the correct pre-built waypoint path automatically.
+  </Step>
+
+  <Step title="Configure vessel and cargo">
+    Set the **vessel type** and **size** (each size shows DWT capacity and a baseline CII class), then fill in:
+    - **Speed** (kt) — valid range 8–25 kt; default 13 kt
+    - **Cargo** (tonnes) — minimum 1,000 t; default 20,000 t
+    - **Ships/month** — affects monthly CO2 accumulation and NO2 proxy; default 20
+  </Step>
+
+  <Step title="Set Decision & Cost Assumptions">
+    Expand the **Decision and cost assumptions** panel to choose an optimization target, budget ceiling, bunker price, and carbon regulatory cost preset. See the section below for details on each field.
+  </Step>
+
+  <Step title="Calculate">
+    Click **Calculate Emissions and Best Option**. LogiHaul evaluates fleet capacity, CII compliance, runs the vessel type comparison, and integrates the NO2 satellite context. Results appear in about 1.2 seconds.
+  </Step>
+
+  <Step title="Review results">
+    Inspect the **Best option** card, your **current selection** stats, the **optimization scenarios** bar chart, the **vessel type comparison**, and the **Sentinel-5P + VIIRS satellite verification** panel.
+  </Step>
+</Steps>
+
+## Decision & Cost Assumptions panel
+
+This panel controls how the optimizer scores and ranks vessel options.
+
+### Optimization target
+
+| Value | Behavior |
+|---|---|
+| Minimize total CO2 | Ranks options by total CO2 tonnes; budget violations add a 0.2 t penalty per USD over budget |
+| Minimize total cost (USD) | Ranks by total USD cost; budget violations multiply the penalty by 6× |
+| Balance CO2 + cost + time | Weighted normalized score: 45% CO2 + 40% cost + 15% transit days, plus a budget penalty ratio |
+
+### Max budget (USD)
+
+Set to `0` to disable budget enforcement. When a positive budget is set, the sidebar displays whether the current selection is within budget or shows the over-budget amount in USD.
+
+### Bunker price (USD/t)
+
+Default is **650 USD/t**. Fuel cost is computed as `fuelTon × bunkerUsdPerTon`, where fuel tonnes scale with vessel size and the cube of the speed ratio relative to 13 kt.
+
+### Carbon regulatory cost presets
+
+<Accordion title="Ecuador baseline — 62.5 USD/tCO2 (default)">
+  Represents the midpoint of Ecuador's recommended carbon cost range (50–75 USD/tCO2). This is the recommended starting point for corridor planning in the Gulf of Guayaquil region. Carbon cost is added to total trip cost as `co2TotalTon × carbonUsdPerTon`.
+</Accordion>
+
+<Accordion title="Ecuador conservative — 50 USD/tCO2">
+  Lower bound of the Ecuador regulatory scenario. Use this preset for sensitivity analysis or when modeling routes under a relaxed carbon pricing assumption.
+</Accordion>
+
+<Accordion title="Ecuador high — 75 USD/tCO2">
+  Upper bound of the Ecuador regulatory scenario. Apply when stress-testing fleet economics against stricter future carbon pricing.
+</Accordion>
+
+<Accordion title="No carbon cost — 0 USD">
+  Disables carbon regulatory cost entirely. Useful for comparing pure fuel + charter + port-fee economics without any carbon pricing overlay.
+</Accordion>
+
+<Accordion title="Custom">
+  Unlocks a free-form numeric input field (USD/tCO2, step 0.5). Set to `0` to effectively disable carbon cost while keeping the preset visible for audit purposes.
+</Accordion>
+
+## Results panels
+
+### Best option card
+
+Displays the vessel type and size that scores best under the active optimization criterion across all vessel types and all sizes in the ship library. Shows:
+
+- CII class, number of required ships, and kg CO2 per tonne of cargo
+- Total CO2 (t) and total cost (USD)
+- Savings vs. the worst-performing option (%)
+- Comparison text between the best option and your current selection
+
+### Current selection stats
+
+Shows the metrics for the vessel and size you have selected:
+
+| Stat | Description |
+|---|---|
+| Total CO2 | Sum of CO2 for all required ships on this trip |
+| kg CO2/t cargo | Total CO2 per tonne of cargo transported |
+| Days at sea | `distanceNm / (speedKt × 24)` |
+| CII | Carbon Intensity Indicator rating (A–E) |
+
+Cost breakdown appears below: charter + bunker + port fees + carbon cost = total cost.
+
+### Optimization scenarios
+
+Shows three CO2 bars for the selected vessel without changing vessel type:
+
+| Scenario | Factor | Description |
+|---|---|---|
+| Current speed | 1.00× | Baseline CO2 at configured speed |
+| Slow steaming −10% | 0.73× base | Reduce speed; saves 27% CO2 per ship |
+| Optimized route −20% | 0.80× base | Waypoint optimization; saves 20% CO2 per ship |
+
+The panel reports total CO2 savings (tonnes) and saving percentage when the optimized route scenario is applied across all required ships.
+
+### Vessel type comparison chart
+
+Ranks all vessel types side-by-side for the same cargo, distance, and economic assumptions under the active optimization target. Each bar shows the best-scoring size for that vessel type.
+
+### Satellite verification
+
+<Note>
+  NO2 values are proxy estimates derived from the Sentinel-5P baseline (14.8 µmol/m²) and a 35% maritime fraction assumption. They are not real-time satellite retrievals — they correlate maritime activity to an expected corridor NO2 level.
+</Note>
+
+- **Estimated NO2 for current route** — scales from the 14.8 µmol/m² baseline adjusted for ships-per-month activity
+- **Estimated NO2 for optimized route** — applies the optimized scenario's CO2 reduction × 35% maritime fraction to derive the proxy NO2 reduction
+- **NO2 proxy reduction %** — displayed alongside both gauge bars
+- **VIIRS Trinitaria index** — fixed at **83.9** (activity index for the Trinitaria berth); reported alongside relative CO2 per VIIRS unit (total CO2 ÷ 83.9)
+
+## Fleet capacity alert
+
+<Note>
+  When your cargo tonnage exceeds the capacity of a single vessel of the selected type and size, a yellow **Capacity alert** banner appears automatically. It tells you the cargo amount, the vessel capacity, and the number of ships required. All emission and cost calculations already account for the multi-ship requirement.
+</Note>

@@ -1,0 +1,79 @@
+---
+title: "LogiHaul: green maritime logistics platform"
+description: "LogiHaul combines maritime route planning, ship emissions estimation, and satellite-validated NO2 analysis for the Gulf of Guayaquil."
+---
+
+LogiHaul is a maritime logistics platform built for operators, analysts, and researchers working in the Gulf of Guayaquil. It brings together corridor-based route planning, multi-vessel CO2 emissions modelling, and real Sentinel-5P NO2 data from Google Earth Engine into a single browser-based interface. You can compare vessel types, estimate fuel and carbon costs, and cross-reference your routes against satellite air quality readings — all without leaving the app.
+
+## The problem LogiHaul solves
+
+Maritime operators in the Gulf of Guayaquil face a fragmented toolchain: route planners sit in one system, emissions calculators in another, and satellite environmental data is locked behind specialist GIS software. LogiHaul removes that friction. It gives you a single view where route decisions and their environmental consequences are visible together, letting you choose the greenest viable option rather than guessing after the fact.
+
+## The three main views
+
+LogiHaul's interface is organised into three views, each accessible from the left sidebar.
+
+**Savings Journey** shows the cumulative environmental and economic savings that result from choosing lower-emission vessel configurations. Use it to build a business case for greener fleet decisions or to track progress over time.
+
+**Route Calculation** is the core planning view. Select an origin and destination port from the Gulf of Guayaquil dataset, choose a vessel type, and the app calculates the corridor route, total distance, estimated CO2 output, CII rating, fuel cost, and more. You can compare multiple vessel types side by side before committing to a route.
+
+**Establishments** maps port and logistics node data across the Gulf of Guayaquil, including traffic scores, UNLOCODE identifiers, and electrification readiness indicators. Use this view to evaluate infrastructure at specific stops along a route.
+
+## Key technologies
+
+LogiHaul is built on a React 19 + Vite frontend and a FastAPI backend. The map layer uses the Google Maps JavaScript API with satellite imagery. NO2 data is fetched on demand from the Google Earth Engine API via the backend, using the Sentinel-5P near-real-time `COPERNICUS/S5P/NRTI/L3_NO2` collection. The backend authenticates with Earth Engine using either Application Default Credentials or a service account.
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite 8, Tailwind CSS 4 |
+| Maps | Google Maps JavaScript API (`@googlemaps/js-api-loader`) |
+| Backend | FastAPI 0.116, Uvicorn 0.35 |
+| Satellite data | Google Earth Engine API, Sentinel-5P NO2 |
+| Environment | `python-dotenv`, `.env` file for both frontend and backend |
+
+## Prerequisites
+
+Before you set up LogiHaul, make sure you have the following available.
+
+| Requirement | Version |
+|---|---|
+| Node.js | 20 or higher |
+| npm | 10 or higher |
+| Python | 3.10 or higher |
+| Google Maps API key | JavaScript Maps API enabled |
+| Earth Engine credentials | ADC, `ee.Authenticate`, or service account |
+
+<Note>
+  If `EE_SERVICE_ACCOUNT` is left empty in `backend/.env`, the backend falls back to locally authenticated Earth Engine credentials. Run `earthengine authenticate` first if you are using the default credential flow.
+</Note>
+
+## Architecture overview
+
+LogiHaul separates concerns cleanly between a browser frontend and a Python backend.
+
+```
+Browser (React + Vite)
+  └─ Google Maps layer          ← rendered client-side using your Maps API key
+  └─ Route & emissions UI       ← all calculation logic lives in the frontend
+  └─ NO2 overlay request  ──►  FastAPI backend (port 8000)
+                                  └─ Earth Engine API  ──►  Sentinel-5P NO2 tiles
+```
+
+The frontend calls a single backend endpoint (`GET /api/ee/map/no2`) to retrieve tile URLs for the NO2 overlay. Everything else — route geometry, emissions calculations, vessel comparisons — runs entirely in the browser. A `GET /health` endpoint lets you confirm Earth Engine connectivity before opening the app.
+
+## Explore LogiHaul
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Clone the repo, configure your environment variables, and run both services in under ten minutes.
+  </Card>
+  <Card title="Route Calculation" icon="route" href="/features/route-calculation">
+    Learn how corridor routing, vessel comparison, and CO2 modelling work in the Route Calculation view.
+  </Card>
+  <Card title="Emissions Analysis" icon="leaf" href="/features/emissions-analysis">
+    Understand how CII ratings, speed, and cargo volume combine into total greenhouse gas estimates.
+  </Card>
+  <Card title="Establishments" icon="building-2" href="/features/establishments">
+    Explore the Gulf of Guayaquil port dataset and electrification scoring for logistics nodes.
+  </Card>
+</CardGroup>

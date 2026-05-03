@@ -1,0 +1,80 @@
+{
+  "projectType": "saas",
+  "projectName": "LogiHaul",
+  "projectDescription": "A full-stack maritime logistics web app for green corridor route planning, ship emissions estimation, and satellite-validated NO2 impact analysis in the Gulf of Guayaquil.",
+  "theme": "luma",
+  "primaryColor": "#14b8a6",
+  "lightColor": "#99f6e4",
+  "darkColor": "#0f172a",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/route-calculation",
+              "features/emissions-analysis",
+              "features/savings-journey",
+              "features/establishments"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment",
+              "configuration/ship-library",
+              "configuration/port-dataset"
+            ]
+          },
+          {
+            "group": "Backend",
+            "pages": [
+              "backend/overview",
+              "backend/earth-engine",
+              "backend/api-reference"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/deployment",
+              "guides/troubleshooting"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Maritime route planning with corridor-based routing for Gulf of Guayaquil",
+    "Multi-vessel type comparison with CII (Carbon Intensity Indicator) ratings",
+    "CO2 emissions estimation per nautical mile and per tonne of cargo",
+    "Satellite-backed NO2 air quality layer via Sentinel-5P and Google Earth Engine",
+    "VIIRS satellite context validation for maritime emissions",
+    "Economic analysis: fuel cost, charter cost, port fees, and carbon regulatory cost",
+    "Logistics electrification potential for maritime and terrestrial nodes",
+    "Slow steaming and route optimization scenario modeling"
+  ],
+  "publicApiSurface": [
+    "GET /health — Earth Engine connectivity status",
+    "GET /api/ee/map/no2?startDate=&endDate= — Sentinel-5P NO2 tile layer",
+    "computeRoutePlan({ origin, destination, shipType, shipSizeId, speedKt, cargoTon, ... })",
+    "getBestShipOption(distanceNm, cargoTon, currentSelection, decision)",
+    "getShipTypeComparison(distanceNm, cargoTon, decision)",
+    "getShipRecommendation(distanceNm, cargoTon, sortBy)",
+    "buildMaritimeRoute(origin, destination, avoidNodes)",
+    "calcCII(co2TripTon, dwt, distanceNm)",
+    "getSatelliteContext(routePlan)",
+    "getOptimizationScenario(routePlan)",
+    "fetchNo2Tiles(startDate, endDate)"
+  ]
+}

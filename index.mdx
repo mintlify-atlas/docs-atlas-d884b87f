@@ -1,133 +1,58 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "LogiHaul: Maritime Route Planning & Emissions Intelligence"
+description: "LogiHaul helps maritime operators plan green corridors, compare vessel emissions, and validate NO2 satellite data for routes in the Gulf of Guayaquil."
 ---
 
-## Setting up
+LogiHaul is a maritime logistics platform that combines route planning, CO2 emissions estimation, and satellite-validated air quality data into a single interface. Whether you are selecting the most efficient vessel type for a cargo run or analyzing the environmental impact of your shipping operations, LogiHaul gives you the data you need to make smarter, greener decisions.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Introduction" icon="compass" href="/introduction">
+    Learn what LogiHaul does, who it is for, and how the platform works end to end.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Set up the frontend and backend and plan your first maritime route in minutes.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Route Calculation" icon="route" href="/features/route-calculation">
+    Plan corridor-based maritime routes, compare vessel types, and model CO2 at every step.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Emissions Analysis" icon="leaf" href="/features/emissions-analysis">
+    Understand how CII ratings, speed, and cargo volume affect total greenhouse gas output.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you can do with LogiHaul
 
-Everything you need to create world-class documentation.
+<CardGroup cols={3}>
+  <Card title="Green corridor routing" icon="ship">
+    Route ships through pre-defined Pacific corridors with automatic hazard avoidance and distance calculation.
+  </Card>
+  <Card title="Multi-vessel comparison" icon="chart-bar">
+    Compare containerships, bulk carriers, tankers, and more across CO2, cost, and transit time in one view.
+  </Card>
+  <Card title="Satellite NO2 validation" icon="satellite">
+    Overlay real Sentinel-5P NO2 data from Google Earth Engine to correlate maritime activity with air quality.
+  </Card>
+  <Card title="CII compliance" icon="award">
+    Automatically compute the IMO Carbon Intensity Indicator rating (A–E) for every vessel and route combination.
+  </Card>
+  <Card title="Economic modeling" icon="dollar-sign">
+    Combine fuel cost, charter rates, port fees, and carbon regulatory pricing into a total trip cost estimate.
+  </Card>
+  <Card title="Electrification potential" icon="bolt">
+    Score maritime and terrestrial logistics nodes for electric infrastructure readiness and CO2 avoidance potential.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Get started in three steps
 
-## Make your content agent ready
-
-Make your docs work for humans and AI agents alike.
-
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Configure your environment">
+    Add your Google Maps API key and point the frontend to your backend URL. See [Environment configuration](/configuration/environment) for all required variables.
+  </Step>
+  <Step title="Start the backend">
+    Run the FastAPI backend with Earth Engine credentials so the NO2 satellite layer is available. See the [Quickstart](/quickstart) for setup commands.
+  </Step>
+  <Step title="Plan your first route">
+    Open the **Route Calculation** view, select origin and destination ports, choose a vessel type, and click **Calculate Emissions and Best Option**.
+  </Step>
+</Steps>

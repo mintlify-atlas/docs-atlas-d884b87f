@@ -1,0 +1,134 @@
+---
+title: "Backend API reference"
+description: "Reference for the two REST endpoints exposed by the LogiHaul FastAPI backend: a health check and the Sentinel-5P NO2 tile layer endpoint."
+---
+
+The LogiHaul backend exposes two HTTP endpoints. `GET /health` reports whether the backend successfully connected to Google Earth Engine on startup. `GET /api/ee/map/no2` returns a Sentinel-5P NO2 tile layer URL for a given date range, ready to load into the frontend Leaflet map. Both endpoints return JSON and require no authentication from the caller.
+
+## Base URL
+
+By default the backend runs at `http://localhost:8000`. The frontend reads the base URL from the `VITE_API_BASE_URL` environment variable:
+
+```bash
+# .env (frontend)
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+Set this to your deployed backend URL in production.
+
+---
+
+## GET /health
+
+Returns the current Earth Engine connectivity status as determined by the startup check. The response always has HTTP status 200 — the `earthEngine.connected` field tells you whether Earth Engine is reachable.
+
+### Response fields
+
+<ResponseField name="status" type="string" required>
+  Always `"ok"`. Indicates the FastAPI application is running.
+</ResponseField>
+
+<ResponseField name="earthEngine" type="object" required>
+  <Expandable title="properties">
+    <ResponseField name="connected" type="boolean" required>
+      `true` if `verify_earth_engine_connection()` succeeded on startup; `false` if initialization or the connectivity ping failed.
+    </ResponseField>
+    <ResponseField name="detail" type="string" required>
+      `"connected"` when Earth Engine is reachable. Contains the raw exception message when `connected` is `false`. Starts as `"not_checked"` before the startup event fires, which should not occur in normal operation.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl http://localhost:8000/health
+```
+
+```json
+{
+  "status": "ok",
+  "earthEngine": {
+    "connected": true,
+    "detail": "connected"
+  }
+}
+```
+
+When Earth Engine authentication fails, the response looks like this:
+
+```json
+{
+  "status": "ok",
+  "earthEngine": {
+    "connected": false,
+    "detail": "Earth Engine client library not initialized. Run earthengine authenticate or set EE_SERVICE_ACCOUNT."
+  }
+}
+```
+
+---
+
+## GET /api/ee/map/no2
+
+Builds a mean Sentinel-5P NO2 composite for the specified date range, clips it to the Gulf of Ecuador bounding box (`[-80, -5, -75, 0]`), applies a green-to-yellow-to-red visualization palette, and returns the Earth Engine tile URL for use in a Google Maps `ImageMapType` overlay.
+
+### Query parameters
+
+<ParamField query="startDate" type="string" default="2023-01-01">
+  Start of the date range in ISO 8601 format (`YYYY-MM-DD`). The Earth Engine ImageCollection is filtered to include images on or after this date.
+</ParamField>
+
+<ParamField query="endDate" type="string">
+  End of the date range in ISO 8601 format (`YYYY-MM-DD`). Defaults to today's date on the server when not supplied.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="layerName" type="string" required>
+  Always `"NO2 Ecuador Sentinel-5P"`. Use this as the display label for the layer in the map legend or UI.
+</ResponseField>
+
+<ResponseField name="tileUrl" type="string" required>
+  Earth Engine tile URL template with `{x}`, `{y}`, and `{z}` placeholders. The frontend uses this with a Google Maps `ImageMapType` overlay — each tile is requested by substituting the tile coordinates at render time. The URL includes a signed token and expires after a fixed period.
+</ResponseField>
+
+<ResponseField name="attribution" type="string" required>
+  Always `"Google Earth Engine / Copernicus Sentinel-5P"`. Display this in the map attribution control as required by the data provider terms.
+</ResponseField>
+
+### Error response
+
+When Earth Engine cannot be initialized or the tile generation fails, the endpoint returns HTTP 500:
+
+```json
+{
+  "detail": "Error inicializando Earth Engine: <error message>"
+}
+```
+
+The `detail` string comes directly from the caught exception. Common causes include missing or invalid credentials, an inaccessible private key file, or an invalid project ID.
+
+### Examples
+
+Fetch the NO2 layer for the default date range (2023 to today):
+
+```bash
+curl "http://localhost:8000/api/ee/map/no2"
+```
+
+Fetch the NO2 layer for a specific date range:
+
+```bash
+curl "http://localhost:8000/api/ee/map/no2?startDate=2024-01-01&endDate=2024-03-31"
+```
+
+Successful response:
+
+```json
+{
+  "layerName": "NO2 Ecuador Sentinel-5P",
+  "tileUrl": "https://earthengine.googleapis.com/v1/projects/earthengine-legacy/maps/XXXX/tiles/{z}/{x}/{y}",
+  "attribution": "Google Earth Engine / Copernicus Sentinel-5P"
+}
+```

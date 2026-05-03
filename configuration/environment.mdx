@@ -1,0 +1,69 @@
+---
+title: "Environment variables for LogiHaul"
+description: "Configure LogiHaul's frontend and backend services through environment variables that control API keys, Earth Engine credentials, CORS, and server ports."
+---
+
+LogiHaul splits its configuration across two `.env` files: one for the Vite frontend and one for the FastAPI backend. Set these variables before running either service. Copy the provided `.env.example` files in the repository root and the `backend/` directory to get started.
+
+## Frontend variables
+
+The frontend is built with Vite. Variable names must start with `VITE_` to be bundled into the client.
+
+<ParamField path="VITE_GOOGLE_MAPS_API_KEY" type="string" required>
+  Your Google Maps JavaScript API key. Used to render the interactive route map, geocode port locations, and display satellite layers. Obtain a key from the Google Cloud Console with the Maps JavaScript API enabled.
+</ParamField>
+
+<ParamField path="VITE_API_BASE_URL" type="string" required default="http://localhost:8000">
+  Base URL of the FastAPI backend. The frontend appends `/api/ee/map/no2` to this value when fetching the NO2 satellite layer. In production, replace this with your deployed backend URL.
+</ParamField>
+
+## Backend variables
+
+The backend runs with uvicorn and authenticates with Google Earth Engine to fetch satellite NO2 data.
+
+<ParamField path="EE_PROJECT_ID" type="string" default="hackspace-491604">
+  Google Earth Engine cloud project ID. Earth Engine API calls are billed against this project. If you are running your own deployment, create a project in the Google Cloud Console and enable the Earth Engine API.
+</ParamField>
+
+<ParamField path="EE_SERVICE_ACCOUNT" type="string">
+  Service account email used to authenticate with Earth Engine (for example, `my-sa@my-project.iam.gserviceaccount.com`). Leave empty to fall back to local Application Default Credentials (ADC).
+</ParamField>
+
+<ParamField path="EE_PRIVATE_KEY_PATH" type="string">
+  Path to the service account JSON key file on disk. Required when `EE_SERVICE_ACCOUNT` is set. The path can be absolute or relative to the `backend/` directory.
+</ParamField>
+
+<ParamField path="CORS_ORIGIN" type="string" default="http://localhost:5173">
+  The frontend origin that the backend will accept cross-origin requests from. This value is passed directly to FastAPI's `CORSMiddleware` as the allowed origin.
+</ParamField>
+
+<ParamField path="BACKEND_PORT" type="number" default="8000">
+  Port that uvicorn binds to when starting the FastAPI server. Change this if port 8000 is already in use on your machine or deployment host.
+</ParamField>
+
+<Note>
+  When `EE_SERVICE_ACCOUNT` is left empty, the backend authenticates using your local Earth Engine credentials established by running `earthengine authenticate`. This is the recommended approach for local development. For production deployments, set both `EE_SERVICE_ACCOUNT` and `EE_PRIVATE_KEY_PATH`.
+</Note>
+
+<Warning>
+  `CORS_ORIGIN` must exactly match the origin from which your browser loads the frontend, including the protocol and port. A mismatch — for example, `http://localhost:5173` versus `https://myapp.com` — causes the browser to block all API requests with a CORS error.
+</Warning>
+
+## Example `.env` files
+
+<CodeGroup>
+
+```bash .env (frontend root)
+VITE_GOOGLE_MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+```bash backend/.env
+EE_PROJECT_ID=hackspace-491604
+EE_SERVICE_ACCOUNT=
+EE_PRIVATE_KEY_PATH=
+CORS_ORIGIN=http://localhost:5173
+BACKEND_PORT=8000
+```
+
+</CodeGroup>
